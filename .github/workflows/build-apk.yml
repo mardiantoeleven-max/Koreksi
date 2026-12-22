@@ -63,6 +63,11 @@ jobs:
                   im.save(f"{out}/{n}")
           EOF
 
+      - name: Pakai kunci tanda tangan tetap (agar APK bisa di-update)
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+
       - name: Bangun APK
         working-directory: android
         run: |
