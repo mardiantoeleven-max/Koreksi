@@ -1033,7 +1033,8 @@ const groupOf=sel=>sel==='*'?hist:hist.filter(h=>kName(h)===sel);
 const fbKey=()=>cfg.key.map(k=>k<0?'-':cfg.opts[k]);
 const ymd=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())};
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'kelas';
-async function dlNative(blob,name){const C=window.Capacitor,P=C&&C.Plugins;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Filesystem&&P.Share))return false;
+async function dlNative(blob,name){const C=window.Capacitor,P=C&&C.Plugins;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return false;
+  if(!(P&&P.Filesystem&&P.Share)){try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return true}}catch(e){}return false}
   try{const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
     await P.Filesystem.writeFile({path:name,data:b64,directory:'CACHE'});const u=await P.Filesystem.getUri({path:name,directory:'CACHE'});
     await P.Share.share({title:name,url:u.uri,dialogTitle:'Simpan / kirim '+name});return true}catch(e){return false}}
