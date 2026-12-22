@@ -982,7 +982,7 @@ async function shoot(){
     if(mode==='live'){photo={el:frames[bi],w:frames[bi].width,h:frames[bi].height};mode='photo'}
     lay=best.lay;lay.auto=best.found;det=d;info={found:best.found,quality:best.quality,warn:best.warn,frames:list.length};
     if(!best.found&&cfg.auto)toast('Tabel tidak ditemukan. Memakai kotak manual: atur posisinya, lalu Proses ulang.');
-    renderRes();ui();tab('t1');$('#res').scrollIntoView({behavior:'smooth',block:'start'})
+    renderRes();ui();tab('t1');$('#res').scrollIntoView({behavior:'smooth',block:'start'});if(typeof autoWritten==='function')autoWritten()
   }catch(err){console.error(err);toast('Gagal memproses foto. Coba ulangi.')}
   finally{busy=false;$('#bGo').disabled=false}}
 $('#bGo').onclick=()=>{if(mode==='none'&&!stream)return startCam();shoot()};
@@ -1136,7 +1136,7 @@ $('#rsGo').onclick=()=>{const on=new Set($$('#rsL [data-r]').filter(c=>c.checked
 /* ===== TULISAN: kunci (otak), isian siswa, penilaian, AI opsional ===== */
 const W=()=>cfg.w;
 const hasW=()=>!!(W().jodoh||W().isian||W().uraian);
-let wAns={j:[],i:[],u:[]},wOv={j:{},i:{},u:{}},wImg=null,wRes=null,wImgFor=null,wManual=false;
+let wAns={j:[],i:[],u:[]},wOv={j:{},i:{},u:{}},wImg=null,wRes=null,wImgFor=null,wManual=false,wAlt={j:[],i:[],u:[]},wConf={j:[],i:[],u:[]};
 const wFilled=()=>['j','i','u'].some(k=>wAns[k].some(v=>String(v||'').trim()))||['j','i','u'].some(k=>Object.keys(wOv[k]).length);
 const fmt=n=>(+n).toFixed(2).replace(/\.?0+$/,'').replace('.',',');
 /* kunci -> teks baku (dapat disunting guru) */
@@ -1170,11 +1170,17 @@ $('#bApiClr').onclick=()=>{W().apiKey='';save();renderWK();toast('API key dihapu
 
 /* ---------- penilaian ---------- */
 function wGrade(){const w=W(),r={j:[],i:[],u:[],mj:0,mi:0,mu:0,sj:0,si:0,su:0};
-  if(w.jodoh){r.j=G.gradeJodoh(w.jodoh,wAns.j).map(x=>(x.pts=x.pts*w.p.jodoh,x));r.mj=w.jodoh.items.length*w.p.jodoh}
-  if(w.isian){r.i=G.gradeIsian(w.isian,wAns.i,w.p.isian,w.tol);r.mi=w.isian.length*w.p.isian}
-  if(w.uraian){r.u=G.gradeUraian(w.uraian,wAns.u,w.p.uraian);r.mu=w.uraian.length*w.p.uraian;
+  const withAlt=(k)=>wAns[k].map((v,i)=>wAlt[k][i]&&String(wAlt[k][i]).trim()?wAlt[k][i]:v);
+  const hasAlt=k=>wAlt[k].some((v,i)=>v&&String(v).trim()&&String(v).trim()!==String(wAns[k][i]||'').trim());
+  /* bila tulisan sulit dibaca dan AI memberi bacaan alternatif, siswa dinilai dengan bacaan yang paling menguntungkan */
+  const best=(a,b,kind)=>a.map((x,i)=>{const y=b[i];if(y&&y.pts>x.pts){y.flag=true;if(kind==='u')y.notes=(y.notes||[]).concat(['tulisan ragu terbaca: dipakai bacaan alternatif']);else y.note=(y.note||'')+' · tulisan ragu terbaca, dipakai bacaan alternatif';return y}return x});
+  if(w.jodoh){let a=G.gradeJodoh(w.jodoh,wAns.j);if(hasAlt('j'))a=best(a,G.gradeJodoh(w.jodoh,withAlt('j')));r.j=a.map(x=>(x.pts=x.pts*w.p.jodoh,x));r.mj=w.jodoh.items.length*w.p.jodoh}
+  if(w.isian){let a=G.gradeIsian(w.isian,wAns.i,w.p.isian,w.tol);if(hasAlt('i'))a=best(a,G.gradeIsian(w.isian,withAlt('i'),w.p.isian,w.tol));r.i=a;r.mi=w.isian.length*w.p.isian}
+  if(w.uraian){let a=G.gradeUraian(w.uraian,wAns.u,w.p.uraian);if(hasAlt('u'))a=best(a,G.gradeUraian(w.uraian,withAlt('u'),w.p.uraian),'u');r.u=a;r.mu=w.uraian.length*w.p.uraian;
     r.u.forEach((x,i)=>{if(wAI&&wAI[i]!=null&&!wOv.u[i]&&String(wAns.u[i]||'').trim()){x.ai=wAI[i];x.pts=Math.round(wAI[i].rub/4*w.p.uraian*100)/100;x.rub=wAI[i].rub}})}
-  ['j','i','u'].forEach(k=>r[k].forEach((x,i)=>{if(wOv[k][i]!=null)x.pts=wOv[k][i];r['s'+k]+=x.pts}));
+  ['j','i','u'].forEach(k=>r[k].forEach((x,i)=>{const c=wConf[k][i];if(c!=null&&c<.7&&String(wAns[k][i]||'').trim()){x.flag=true;if(k==='u')(x.notes=x.notes||[]).push('tulisan sulit dibaca, mohon dicek');else x.note=(x.note||x.st||'')+' · tulisan sulit dibaca, mohon dicek'}
+    if(wOv[k][i]!=null)x.pts=wOv[k][i];r['s'+k]+=x.pts}));
+  r.flags=['j','i','u'].reduce((s,k)=>s+r[k].filter((x,i)=>x.flag&&wOv[k][i]==null).length,0);
   r.total=r.sj+r.si+r.su;r.max=r.mj+r.mi+r.mu;wRes=r;return r}
 let wAI=null;
 const stIcon=x=>x.st==='benar'||x.ok?'✓':x.st==='hampir'?'≈':x.st==='kosong'||x.note==='kosong'?'○':'✗';
@@ -1193,9 +1199,9 @@ function wTotals(){const r=wRes;if(!r)return;const t=$('#wTot');t.hidden=false;
   const pg=det&&cfg.key.some(k=>k>=0)?tally().val:null,pgm=cfg.n*cfg.pts,tot=(pg||0)+r.total,mx=(pg!=null?pgm:0)+r.max;
   $('#sj')&&($('#sj').textContent=`${fmt(r.sj)}/${fmt(r.mj)}`);$('#si')&&($('#si').textContent=`${fmt(r.si)}/${fmt(r.mi)}`);$('#su')&&($('#su').textContent=`${fmt(r.su)}/${fmt(r.mu)}`);
   t.innerHTML=`<div class=chips><span>PG ${pg==null?'–':fmt(pg)+'/'+pgm}</span><span>Jodoh ${fmt(r.sj)}/${fmt(r.mj)}</span><span>Isian ${fmt(r.si)}/${fmt(r.mi)}</span><span>Uraian ${fmt(r.su)}/${fmt(r.mu)}</span></div><div class=big style="margin:0"><span>${fmt(tot)}</span><small>/ ${fmt(mx)} → nilai ${mx?fmt(tot/mx*100):'-'}</small></div>${pg==null?'<p class=note>PG belum dikoreksi di tab Hasil; total di atas baru bagian tulisan.</p>':''}`;
-  const hn=$('#wNote');if(hn){hn.hidden=!hasW();hn.innerHTML=hasW()?`<b>Tulisan:</b> ${fmt(r.total)}/${fmt(r.max)}${wFilled()?'':' · belum diisi'} <button class=sm data-go=t6>✍ Buka</button>`:''}}
+  const hn=$('#wNote');if(hn){hn.hidden=!hasW();hn.innerHTML=hasW()?`<b>Tulisan:</b> ${fmt(r.total)}/${fmt(r.max)}${wFilled()?'':' · belum diisi'}${r.flags?` · <span style="color:var(--wa)">${r.flags} butir perlu dicek</span>`:(wFilled()?' · tidak ada yang ragu':'')}${pg!=null&&wFilled()?`<br><b>Total sementara: ${fmt(tot)}/${fmt(mx)} → nilai ${mx?fmt(tot/mx*100):'-'}</b>`:''} <button class=sm data-go=t6>✍ Buka</button>`:''}}
 $('#wa').addEventListener('input',e=>{const row=e.target.closest('.wi');if(!row)return;const k=row.dataset.k,i=+row.dataset.i;
-  if(e.target.matches('[data-a]')){wAns[k][i]=e.target.value;delete wOv[k][i];if(k==='u'&&wAI)wAI[i]=null}
+  if(e.target.matches('[data-a]')){wAns[k][i]=e.target.value;wAlt[k][i]='';wConf[k][i]=null;delete wOv[k][i];if(k==='u'&&wAI)wAI[i]=null}
   else if(e.target.matches('.ws')){const v=e.target.value;if(v==='')delete wOv[k][i];else wOv[k][i]=Math.max(0,+v||0)}
   const r=wGrade(),x=r[k][i];row.classList.toggle('fl',!!x.flag);row.querySelector('.wn').textContent=k==='u'?(x.ai?`🧠 AI rubrik ${x.ai.rub}/4: ${x.ai.alasan||''}`:`rubrik ${x.rub}/4${x.notes.length?' · '+x.notes.join('; '):''}`):(x.note||x.st||'');
   if(e.target.matches('[data-a]')&&wOv[k][i]==null)row.querySelector('.ws').value=fmt(x.pts).replace(',','.');wTotals()});
@@ -1228,9 +1234,12 @@ $('#bWfrom').onclick=()=>{if(!photo)return toast('Belum ada foto di tab Hasil. J
 $('#wAuto').onchange=()=>{W().auto=$('#wAuto').checked;save()};
 $('#bWread').onclick=async function(){if(!wImg)return;const w=W(),b=this;aiBusyBtn(b,true,1);
   try{const nj=w.jodoh?w.jodoh.items.length:0,ni=w.isian?w.isian.length:0,nu=w.uraian?w.uraian.length:0;
-    const j=await gem([{text:`Gambar ini adalah bagian tulisan tangan lembar jawaban siswa SD (bahasa Inggris): menjodohkan (${nj} nomor), isian singkat (${ni} nomor), uraian (${nu} nomor). Salin PERSIS apa yang ditulis siswa, termasuk salah eja, huruf besar/kecil, dan tanda baca. JANGAN memperbaiki atau menilai. Nomor tanpa jawaban diisi "". Abaikan skor berwarna dan coretan guru. Jika sebuah kata tidak terbaca, tulis yang paling mendekati. Balas JSON: {"jodoh":[${nj} teks],"isian":[${ni} teks],"uraian":[${nu} teks, kalimat dipisah baris baru]}.`},imgPart(wImg)]);
-    const fill=(k,a,n)=>{if(!Array.isArray(a))return;for(let i=0;i<n;i++){wAns[k][i]=String(a[i]??'').trim();delete wOv[k][i]}};
-    fill('j',j.jodoh,nj);fill('i',j.isian,ni);fill('u',j.uraian,nu);wAI=null;renderWA();toast('Tulisan terbaca. Periksa dulu, lalu koreksi bila ada yang keliru.')}
+    const j=await gem([{text:`Gambar ini adalah bagian tulisan tangan lembar jawaban siswa SD kelas 3–6 (bahasa Inggris): menjodohkan (${nj} nomor), isian singkat (${ni} nomor), uraian (${nu} nomor). Tulisan anak bisa jelek, miring, huruf terbalik (b/d, p/q), atau menempel.
+Untuk setiap nomor, salin PERSIS apa yang ditulis siswa di "t" (termasuk salah eja, huruf besar/kecil, tanda baca). JANGAN memperbaiki ejaan dan JANGAN menebak jawaban yang benar. Jika ada kata yang bisa dibaca dua cara, isi "alt" dengan bacaan alternatif seluruh jawaban (jika tidak ada, ""). "c" adalah keyakinan bacaanmu 0 sampai 1 (kurang dari 0,7 bila tulisan sulit dibaca). Kosong → t:"" c:1. Abaikan angka/skor berwarna dan coretan guru, serta teks cetak soal.
+Balas JSON: {"jodoh":[{"t":"","alt":"","c":1}],"isian":[...],"uraian":[...]} (uraian: kalimat dipisah baris baru), urut nomor, jumlah sesuai (${nj}, ${ni}, ${nu}).`},imgPart(wImg)]);
+    const fill=(k,a,n)=>{if(!Array.isArray(a))return;for(let i=0;i<n;i++){const it=a[i];const o=(it&&typeof it==='object')?it:{t:it,alt:'',c:null};
+      wAns[k][i]=String(o.t??'').trim();wAlt[k][i]=String(o.alt??'').trim();wConf[k][i]=Number.isFinite(+o.c)&&o.c!==null&&o.c!==''?+o.c:null;delete wOv[k][i]}};
+    fill('j',j.jodoh,nj);fill('i',j.isian,ni);fill('u',j.uraian,nu);wAI=null;renderWA();const rr=wRes;toast(rr&&rr.flags?`Tulisan terbaca. ${rr.flags} butir perlu dicek (baris oranye).`:'Tulisan terbaca dan dinilai.')}
   catch(e){toast(e.message)}finally{aiBusyBtn(b,false)}};
 $('#bWgrade').onclick=async function(){const w=W();if(!w.uraian)return toast('Kunci uraian belum ada.');if(!wAns.u.some(v=>String(v||'').trim()))return toast('Jawaban uraian belum diisi.');
   const b=this;aiBusyBtn(b,true,1);
