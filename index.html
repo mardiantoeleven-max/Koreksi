@@ -184,6 +184,7 @@ output{float:right;color:var(--tx);font-weight:700}
       <label>Toleransi isian<select id="wTol"><option value="ketat">Ketat – hanya jawaban tepat</option><option value="sedang">Sedang – salah ketik kecil = ½ poin</option><option value="longgar">Longgar – salah ketik kecil = penuh</option></select></label>
       <label class="w">AI gratis (opsional): API key Google Gemini<input id="wApi" type="password" autocomplete="off" placeholder="tempel API key dari Google AI Studio"></label>
       <label class="w">Model AI<input id="wModel" autocomplete="off"></label>
+      <div class="w aiSt" style="grid-column:1/-1"></div>
     </div>
     <p class="note">Penilaian tanpa AI sudah berjalan sepenuhnya offline. AI hanya membantu membaca tulisan tangan dan memberi saran rubrik uraian; keputusan akhir tetap di tangan guru. Paket gratis Google dapat memakai data kiriman untuk peningkatan produk mereka, jadi kirim hanya bagian tulisan (tanpa nama siswa). API key tersimpan di perangkat ini saja.</p>
     <div class="bar one"><button id="bApiClr">Hapus API key</button></div>
@@ -193,6 +194,7 @@ output{float:right;color:var(--tx);font-weight:700}
 <section id="t6" hidden>
   <div class="card" id="wTot" hidden></div>
   <div class="card"><h2 style="margin-top:0">Foto bagian tulisan</h2>
+    <div class="aiSt"></div>
     <p class="note">Tidak perlu foto lagi: foto yang sama dari tab Hasil dipotong otomatis di bawah tabel PG. Tanpa AI, ketik jawaban siswa langsung di kolom bawah.</p>
     <label style="margin:8px 0"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="wAuto" style="width:22px;min-height:22px;margin:0"> Baca tulisan otomatis dengan AI saat tab ini dibuka (perlu API key)</span></label>
     <div class="bar"><button id="bWfrom">✂ Potong ulang dari foto Hasil</button><button id="bWgal">🖼 Ganti foto (Galeri)</button></div>
@@ -1154,7 +1156,7 @@ function applyKeyText(txt){const k=G.parseKey(txt),w=W();let got=[];
   if(k.skor){if(k.skor.jodoh)w.p.jodoh=k.skor.jodoh;if(k.skor.isian)w.p.isian=k.skor.isian;if(k.skor.pg){cfg.pts=k.skor.pg}}
   save();return got}
 const aiBusyBtn=(b,on,t)=>{b.disabled=on;if(t)b.dataset.t=b.dataset.t||b.textContent;b.textContent=on?'Memproses…':(b.dataset.t||b.textContent)};
-function renderWK(){const w=W();
+function renderWK(){const w=W();renderAI();
   $('#wkSum').innerHTML=hasW()||cfg.key.some(k=>k>=0)?`<div class=chips><span class="${cfg.key.some(k=>k>=0)?'ok':''}">PG ${cfg.key.filter(k=>k>=0).length}/${cfg.n}</span><span class="${w.jodoh?'ok':''}">Jodoh ${w.jodoh?w.jodoh.items.length:0}</span><span class="${w.isian?'ok':''}">Isian ${w.isian?w.isian.length:0}</span><span class="${w.uraian?'ok':''}">Uraian ${w.uraian?w.uraian.length:0}</span></div>`:'<p class=note>Otak belum berisi kunci tulisan. Tempel teks kunci di bawah, atau foto lembar kunci (butuh AI).</p>';
   const ta=$('#kt');if(document.activeElement!==ta&&!ta.dataset.dirty)ta.value=keyText();
   $('#wP_jodoh').value=w.p.jodoh;$('#wP_isian').value=w.p.isian;$('#wP_uraian').value=w.p.uraian;$('#wTol').value=w.tol;$('#wModel').value=w.model;$('#wApi').value=w.apiKey||'';$('#wAuto').checked=!!w.auto;
@@ -1188,7 +1190,7 @@ function itemHtml(kind,i,label,res,rows){const x=res,p=x?x.pts:0;
   const note=kind==='u'?(x.ai?`🧠 AI rubrik ${x.ai.rub}/4: ${esc(x.ai.alasan||'')}`:(x.notes.length?`rubrik ${x.rub}/4 · ${esc(x.notes.join('; '))}`:`rubrik ${x.rub}/4`)):esc(x.note||x.st||'');
   const flag=x.flag?' fl':'';
   return `<div class="wi${flag}" data-k=${kind} data-i=${i}><div class=wh><b>${label}</b><span class="wn">${note}</span><input class=ws type=number step=.5 min=0 inputmode=decimal value="${wOv[kind][i]!=null?wOv[kind][i]:fmt(p).replace(',','.')}" aria-label="skor"></div>${kind==='u'?`<textarea rows=${rows||3} data-a>${esc(wAns[kind][i]||'')}</textarea>`:`<input data-a value="${esc(wAns[kind][i]||'')}" autocomplete="off" autocapitalize="none" spellcheck="false">`}</div>`}
-function renderWA(){const w=W(),box=$('#wa');
+function renderWA(){const w=W(),box=$('#wa');renderAI();
   if(!hasW()){box.innerHTML='<div class=card><b>Kunci tulisan belum ada.</b><p class=note>Buka tab Kunci → “Kunci tulisan”, tempel teks kunci menjodohkan, isian, dan uraian.</p><div class=bar one><button class=pr data-go=t3>Ke tab Kunci</button></div></div>';$('#wTot').hidden=true;return}
   const r=wGrade();let h='';
   if(w.jodoh)h+=`<div class=card><h2 style="margin-top:0">Menjodohkan <small id=sj></small></h2><p class=note>Isi huruf saja (C), huruf dan teks (C sour), atau teks saja (sour). Penilaian baku: benar 1, salah 0.</p>${w.jodoh.items.map((t,i)=>itemHtml('j',i,t.n,r.j[i])).join('')}</div>`;
@@ -1208,12 +1210,36 @@ $('#wa').addEventListener('input',e=>{const row=e.target.closest('.wi');if(!row)
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)tab(g.dataset.go)});
 
 /* ---------- AI (Gemini, opsional) ---------- */
-async function gem(parts){const w=W();if(!w.apiKey)throw new Error('Isi API key Gemini dulu di tab Kunci → AI.');
-  let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(w.model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':w.apiKey},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})})}
-  catch(_){throw new Error('Tidak bisa terhubung. Fitur AI butuh internet.')}
-  if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}throw new Error(r.status===429?'Kuota gratis AI habis/terlalu cepat. Coba lagi nanti atau ganti model.':r.status===400||r.status===403?'API key/model ditolak: '+m.slice(0,120):'Kesalahan AI '+r.status)}
+/* status AI + percobaan ulang otomatis + model cadangan */
+let aiState={s:'idle',m:''},lastAI=null;
+function setAI(s,m){aiState={s,m:m||''};renderAI()}
+function renderAI(){const has=!!W().apiKey,{s,m}=aiState;let t,c='';
+  if(!has)t='AI belum diatur (isi API key di tab Kunci)';
+  else if(s==='busy'){t='⏳ '+m;c='wa'}else if(s==='ok'){t='🟢 AI siap'+(m?' · '+m:'');c='ok'}else if(s==='err'){t='🔴 AI error: '+m;c='no'}else t='⚪ AI belum dites';
+  $$('.aiSt').forEach(e=>{e.innerHTML=`<div class=chips style="margin:6px 0"><span class="${c}">${esc(t)}</span></div>`+(has?`<div class="bar${s==='err'&&lastAI?'':' one'}"><button class=sm data-ai=test>🔍 Tes koneksi AI</button>${s==='err'&&lastAI?'<button class="sm pr" data-ai=retry>🔄 Coba lagi</button>':''}</div>`:'')})}
+function aiFail(e,btn){lastAI=()=>btn.click();setAI('err',e.message||'tidak diketahui');toast(e.message)}
+async function testAI(){try{await gem([{text:'Balas hanya JSON: {"ok":true}'}]);lastAI=null;toast('AI siap dipakai.')}catch(e){lastAI=testAI;setAI('err',e.message);toast(e.message)}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ai]');if(!b)return;if(b.dataset.ai==='test')testAI();else if(lastAI){const f=lastAI;lastAI=null;f()}});
+async function gemCall(model,parts){const w=W(),ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);let r;
+  try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':w.apiKey},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})})}
+  catch(_){clearTimeout(to);throw Object.assign(new Error(ac.signal.aborted?'AI terlalu lama menjawab':'tidak ada koneksi internet'),{short:ac.signal.aborted?'AI lambat':'koneksi gagal'})}
+  clearTimeout(to);
+  if(!r.ok){let tx='';try{tx=await r.text()}catch(_){}let msg='';try{msg=JSON.parse(tx).error.message}catch(_){}
+    if(r.status===429){if(/PerDay|per day/i.test(tx))throw Object.assign(new Error('kuota harian gratis habis. Coba besok, ganti model, atau pakai API key lain'),{fatal:true});
+      const m=tx.match(/retryDelay"?\s*:\s*"?(\d+)/);throw Object.assign(new Error('terlalu banyak permintaan (kuota per menit)'),{short:'kuota per menit penuh',retry:Math.min(20,m?+m[1]+1:8)})}
+    if(r.status>=500)throw Object.assign(new Error('server AI sedang sibuk ('+r.status+')'),{short:'server AI sibuk'});
+    throw Object.assign(new Error(r.status===400||r.status===403?'API key atau model ditolak. '+msg.slice(0,110):r.status===404?'model "'+model+'" tidak ditemukan. Ganti nama model di tab Kunci':'kesalahan AI '+r.status),{fatal:true})}
   const j=await r.json(),t=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').replace(/^\s*```(?:json)?|```\s*$/g,'');
-  try{return JSON.parse(t)}catch(_){throw new Error('Balasan AI tidak terbaca. Coba ulang.')}}
+  if(!t.trim())throw Object.assign(new Error('AI tidak memberi jawaban'),{short:'jawaban kosong'});
+  try{return JSON.parse(t)}catch(_){throw Object.assign(new Error('balasan AI tidak terbaca'),{short:'balasan rusak'})}}
+async function gem(parts){const w=W();if(!w.apiKey)throw new Error('Isi API key Gemini dulu di tab Kunci → AI.');
+  const models=[w.model];if(!/lite/.test(w.model))models.push('gemini-2.5-flash-lite');let last=null;
+  for(let mi=0;mi<models.length;mi++){const model=models[mi],tries=mi?1:3;
+    for(let a=1;a<=tries;a++){setAI('busy',`${model}: menghubungi AI${a>1?` (percobaan ${a}/${tries})`:''}…`);
+      try{const r=await gemCall(model,parts);setAI('ok',model+(mi?' (model cadangan)':''));return r}
+      catch(e){last=e;if(e.fatal)throw e;
+        if(a<tries||mi<models.length-1){const wait=e.retry||(a<tries?[2,5][a-1]:1);setAI('busy',`${e.short||'gagal'}, ${a<tries?'mencoba lagi':'beralih ke model cadangan'} dalam ${wait} dtk…`);await new Promise(r=>setTimeout(r,wait*1000))}}}}
+  throw last}
 const imgPart=c=>({inline_data:{mime_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}});
 function fitCanvas(src,sx,sy,sw,sh,max=1600){const k=Math.min(1,max/Math.max(sw,sh)),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);return c}
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),5000)};im.onerror=()=>rej();im.src=u})}
@@ -1240,20 +1266,20 @@ Balas JSON: {"jodoh":[{"t":"","alt":"","c":1}],"isian":[...],"uraian":[...]} (ur
     const fill=(k,a,n)=>{if(!Array.isArray(a))return;for(let i=0;i<n;i++){const it=a[i];const o=(it&&typeof it==='object')?it:{t:it,alt:'',c:null};
       wAns[k][i]=String(o.t??'').trim();wAlt[k][i]=String(o.alt??'').trim();wConf[k][i]=Number.isFinite(+o.c)&&o.c!==null&&o.c!==''?+o.c:null;delete wOv[k][i]}};
     fill('j',j.jodoh,nj);fill('i',j.isian,ni);fill('u',j.uraian,nu);wAI=null;renderWA();const rr=wRes;toast(rr&&rr.flags?`Tulisan terbaca. ${rr.flags} butir perlu dicek (baris oranye).`:'Tulisan terbaca dan dinilai.')}
-  catch(e){toast(e.message)}finally{aiBusyBtn(b,false)}};
+  catch(e){aiFail(e,b)}finally{aiBusyBtn(b,false)}};
 $('#bWgrade').onclick=async function(){const w=W();if(!w.uraian)return toast('Kunci uraian belum ada.');if(!wAns.u.some(v=>String(v||'').trim()))return toast('Jawaban uraian belum diisi.');
   const b=this;aiBusyBtn(b,true,1);
   try{const items=w.uraian.map((t,i)=>({no:t.n,perintah_dan_contoh_jawaban:t.txt,jawaban_siswa:wAns.u[i]||''}));
     const j=await gem([{text:`Kamu asisten guru bahasa Inggris SD (kelas 5). Nilai jawaban uraian siswa memakai rubrik 0–4:\n4 = jumlah kalimat sesuai perintah, kosakata dan pola benar, sesuai gambar/konteks.\n3 = pola benar dengan 1 kesalahan kecil (ejaan/huruf kapital/tanda baca) ATAU baru 1 kalimat yang benar padahal diminta lebih.\n2 = sebagian benar: kosakata benar tetapi pola kalimat belum tepat.\n1 = berusaha, hanya menulis kata/frasa yang relevan.\n0 = tidak menjawab atau tidak relevan.\nPrinsip adil: jawaban benar yang berbeda dari contoh tetap benar; jangan menghukum dua kali kesalahan yang sama; jangan menilai tulisan tangan; bila ragu, pilih skor lebih tinggi dan tulis alasan singkat dalam bahasa Indonesia. Balas JSON: [{"no":1,"rubrik":0-4,"alasan":"..."}].\nData: ${JSON.stringify(items)}`}]);
     const a=Array.isArray(j)?j:(j.hasil||j.items||[]);wAI=w.uraian.map(t=>{const m=a.find(x=>+x.no===t.n);return m&&Number.isFinite(+m.rubrik)?{rub:Math.max(0,Math.min(4,Math.round(+m.rubrik))),alasan:String(m.alasan||'').slice(0,220)}:null});
     renderWA();toast('Uraian dinilai AI. Anda tetap bisa mengubah skor.')}
-  catch(e){toast(e.message)}finally{aiBusyBtn(b,false)}};
+  catch(e){aiFail(e,b)}finally{aiBusyBtn(b,false)}};
 $('#bKtImg').onclick=()=>$('#fileK').click();
 $('#fileK').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=$('#bKtImg');aiBusyBtn(b,true,1);
   try{const im=await loadImg(f),c=fitCanvas(im,0,0,im.naturalWidth,im.naturalHeight,1800);
     const j=await gem([{text:`Ini foto lembar kunci jawaban guru. Salin menjadi teks dengan format PERSIS seperti contoh (judul bagian di baris sendiri):\nPilihan Ganda\n1 b • 2 d • 3 c\nMenjodohkan\n1 → c (sour) • 2 → f (a bowl of). Pengecoh: b (hat), d (headache).\nIsian Singkat\n1 tastes • 2 cup • 5 She is wearing a skirt.\nUraian\n1. 2 taste sentences, e.g. "My favorite food is bakso. It tastes salty."\nSertakan hanya bagian yang ada di foto; jangan menambah isi. Balas JSON: {"teks":"..."}`},imgPart(c)]);
     if(!j.teks)throw new Error('AI tidak menemukan kunci di foto.');$('#kt').value=String(j.teks);$('#kt').dataset.dirty=1;toast('Teks kunci terisi. Periksa, lalu tekan “Proses & simpan”.')}
-  catch(e){toast(e.message)}finally{aiBusyBtn(b,false)}};
+  catch(e){aiFail(e,b)}finally{aiBusyBtn(b,false)}};
 
 /* ---------- tab ---------- */
 let curT='t1',popping=false,photoPushed=false;
