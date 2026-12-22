@@ -65,7 +65,15 @@ jobs:
 
       - name: Bangun APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          ./gradlew assembleDebug --no-daemon || {
+            echo "Plugin unduhan gagal dibangun, mengulang tanpa plugin"
+            cd ..
+            npm uninstall @capacitor/filesystem @capacitor/share
+            npx cap sync android
+            cd android
+            ./gradlew assembleDebug --no-daemon
+          }
 
       - uses: actions/upload-artifact@v4
         with:
