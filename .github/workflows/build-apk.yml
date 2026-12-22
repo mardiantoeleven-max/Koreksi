@@ -39,11 +39,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Pasang Pillow
+        run: sudo apt-get install -y python3-pil
+
       - name: Izin kamera dan ikon
         run: |
           python3 - <<'EOF'
           import re, os, shutil, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pillow"], check=True)
           from PIL import Image
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
