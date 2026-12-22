@@ -192,10 +192,12 @@ output{float:right;color:var(--tx);font-weight:700}
 
 <section id="t6" hidden>
   <div class="card" id="wTot" hidden></div>
-  <div class="card"><h2 style="margin-top:0">Foto bagian tulisan (opsional, AI)</h2>
-    <p class="note">Pakai foto bagian bawah lembar (menjodohkan, isian, uraian). Tanpa AI, ketik jawaban siswa langsung di kolom bawah.</p>
-    <div class="bar"><button id="bWcam">📷 Foto</button><button id="bWgal">🖼 Galeri</button></div>
-    <div class="g"><label>Mulai dari tinggi foto Hasil (%)<input id="wCut" type="number" value="45" min="0" max="90" inputmode="numeric"></label><div style="align-self:end"><button id="bWfrom" style="width:100%">Pakai foto Hasil</button></div></div>
+  <div class="card"><h2 style="margin-top:0">Foto bagian tulisan</h2>
+    <p class="note">Tidak perlu foto lagi: foto yang sama dari tab Hasil dipotong otomatis di bawah tabel PG. Tanpa AI, ketik jawaban siswa langsung di kolom bawah.</p>
+    <label style="margin:8px 0"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="wAuto" style="width:22px;min-height:22px;margin:0"> Baca tulisan otomatis dengan AI saat tab ini dibuka (perlu API key)</span></label>
+    <div class="bar"><button id="bWfrom">✂ Potong ulang dari foto Hasil</button><button id="bWgal">🖼 Ganti foto (Galeri)</button></div>
+    <div class="bar one"><button id="bWcam">📷 Ganti foto (Kamera)</button></div>
+    <div class="g"><label>Cadangan bila tabel tak terdeteksi: mulai dari tinggi (%)<input id="wCut" type="number" value="45" min="0" max="90" inputmode="numeric"></label></div>
     <canvas id="wThumb" hidden></canvas>
     <div class="bar"><button id="bWread" class="pr" disabled>🤖 Baca tulisan (AI)</button><button id="bWgrade">🧠 Nilai uraian (AI)</button></div>
   </div>
@@ -229,7 +231,7 @@ output{float:right;color:var(--tx);font-weight:700}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* v2: skor PG maks 50 = 25 soal x 2 poin (poin mentah) */
-const DEF={v:2,n:25,opts:'ABCD',key:[],pts:2,penS:0,penK:0,scale:'raw',sens:6,auto:1,multi:3,guide:1,rpc:10,gap:.058,lab:.2,roi:{cx:.5,cy:.305,w:.87,h:.27,a:0},meta:{kelas:'',mapel:'',absen:''},w:{jodoh:null,isian:null,uraian:null,p:{jodoh:1,isian:3,uraian:6},tol:'sedang',model:'gemini-2.5-flash',apiKey:''}};
+const DEF={v:2,n:25,opts:'ABCD',key:[],pts:2,penS:0,penK:0,scale:'raw',sens:6,auto:1,multi:3,guide:1,rpc:10,gap:.058,lab:.2,roi:{cx:.5,cy:.305,w:.87,h:.27,a:0},meta:{kelas:'',mapel:'',absen:''},w:{jodoh:null,isian:null,uraian:null,p:{jodoh:1,isian:3,uraian:6},tol:'sedang',model:'gemini-2.5-flash',apiKey:'',auto:true}};
 let cfg=loadCfg(),hist=[];try{hist=JSON.parse(localStorage.getItem('pg_hist')||'[]')}catch(e){}
 function loadCfg(){let c=null;try{c=JSON.parse(localStorage.getItem('pg_cfg'))}catch(e){}c=c||{};
   if(c.v!==2){c.pts=2;c.scale='raw';if(!c.sens||c.sens===5)c.sens=6;c.v=2}   // migrasi pengaturan versi lama: 2 poin/soal, skor mentah (maks 50)
@@ -992,7 +994,8 @@ $('#bKey').onclick=()=>{if(!det||mode!=='photo')return;
   cfg.key=det.map(d=>d.a);fixKey();save();renderKey();renderRes();
   toast(`Kunci jawaban terisi dari foto: ${det.filter(d=>d.a>=0).length} nomor`)};
 $('#bUp').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
-function ui(){const has=mode==='photo'&&!!det;
+function ui(){if(mode==='photo'&&!photoPushed){photoPushed=true;try{history.pushState({p:1},'')}catch(_){}}else if(mode!=='photo')photoPushed=false;
+  const has=mode==='photo'&&!!det;
   $('#bGo').textContent=mode==='photo'?'🔄 Proses ulang':(mode==='live'?'📸 Jepret':'📸 Jepret & Koreksi');$('#bOk').hidden=!has;$('#goBar').classList.toggle('two',has);$('#goBar').classList.toggle('stick',mode==='live');
   $('#keyBar').hidden=!has;$('#bKey').classList.toggle('pr',!cfg.key.some(k=>k>=0));$('#bGuide').hidden=mode!=='live';$('#bGReset').hidden=!(mode==='live'&&cfg.guide);$('#bGuide').textContent=cfg.guide?'▭ Bingkai: ON':'▭ Bingkai: OFF';
   $('#bCam').textContent=stream?(mode==='photo'?'📷 Foto ulang':'⏹ Matikan kamera'):'📷 Kamera'}
@@ -1110,7 +1113,7 @@ const RS=[
  {id:'atur',t:'Pengaturan soal, skor & deteksi',d:'Kembali ke bawaan: 25 soal, 2 poin, maks 50. Kunci, kelas, dan riwayat tidak ikut.',on:0},
  {id:'riwayat',t:'Riwayat hasil tersimpan & analisis',d:'',on:0,dg:1}];
 function rsOpen(){$('#rsL').innerHTML=RS.map(r=>`<label class="ck${r.dg?' dg':''}"><input type="checkbox" data-r="${r.id}"${r.on?' checked':''}><span>${r.t}<small>${r.id==='riwayat'?`${hist.length} data akan terhapus permanen. Cadangkan dulu bila perlu.`:r.d}</small></span></label>`).join('');
-  $('#rsM').hidden=false;rsChg()}
+  $('#rsM').hidden=false;rsChg();try{history.pushState({m:1},'')}catch(_){}}
 const rsClose=()=>{$('#rsM').hidden=true};
 function rsChg(){$('#rsBak').hidden=!($('#rsL [data-r=riwayat]')?.checked&&hist.length)}
 $('#rsL').addEventListener('change',rsChg);
@@ -1133,7 +1136,7 @@ $('#rsGo').onclick=()=>{const on=new Set($$('#rsL [data-r]').filter(c=>c.checked
 /* ===== TULISAN: kunci (otak), isian siswa, penilaian, AI opsional ===== */
 const W=()=>cfg.w;
 const hasW=()=>!!(W().jodoh||W().isian||W().uraian);
-let wAns={j:[],i:[],u:[]},wOv={j:{},i:{},u:{}},wImg=null,wRes=null;
+let wAns={j:[],i:[],u:[]},wOv={j:{},i:{},u:{}},wImg=null,wRes=null,wImgFor=null,wManual=false;
 const wFilled=()=>['j','i','u'].some(k=>wAns[k].some(v=>String(v||'').trim()))||['j','i','u'].some(k=>Object.keys(wOv[k]).length);
 const fmt=n=>(+n).toFixed(2).replace(/\.?0+$/,'').replace('.',',');
 /* kunci -> teks baku (dapat disunting guru) */
@@ -1154,7 +1157,7 @@ const aiBusyBtn=(b,on,t)=>{b.disabled=on;if(t)b.dataset.t=b.dataset.t||b.textCon
 function renderWK(){const w=W();
   $('#wkSum').innerHTML=hasW()||cfg.key.some(k=>k>=0)?`<div class=chips><span class="${cfg.key.some(k=>k>=0)?'ok':''}">PG ${cfg.key.filter(k=>k>=0).length}/${cfg.n}</span><span class="${w.jodoh?'ok':''}">Jodoh ${w.jodoh?w.jodoh.items.length:0}</span><span class="${w.isian?'ok':''}">Isian ${w.isian?w.isian.length:0}</span><span class="${w.uraian?'ok':''}">Uraian ${w.uraian?w.uraian.length:0}</span></div>`:'<p class=note>Otak belum berisi kunci tulisan. Tempel teks kunci di bawah, atau foto lembar kunci (butuh AI).</p>';
   const ta=$('#kt');if(document.activeElement!==ta&&!ta.dataset.dirty)ta.value=keyText();
-  $('#wP_jodoh').value=w.p.jodoh;$('#wP_isian').value=w.p.isian;$('#wP_uraian').value=w.p.uraian;$('#wTol').value=w.tol;$('#wModel').value=w.model;$('#wApi').value=w.apiKey||'';
+  $('#wP_jodoh').value=w.p.jodoh;$('#wP_isian').value=w.p.isian;$('#wP_uraian').value=w.p.uraian;$('#wTol').value=w.tol;$('#wModel').value=w.model;$('#wApi').value=w.apiKey||'';$('#wAuto').checked=!!w.auto;
   $('#wkMax').textContent=`Skor maksimal: PG ${cfg.n*cfg.pts} + menjodohkan ${fmt((w.jodoh?w.jodoh.items.length:0)*w.p.jodoh)} + isian ${fmt((w.isian?w.isian.length:0)*w.p.isian)} + uraian ${fmt((w.uraian?w.uraian.length:0)*w.p.uraian)} = ${fmt(wMaxAll())}`}
 const wMaxAll=()=>cfg.n*cfg.pts+(W().jodoh?W().jodoh.items.length*W().p.jodoh:0)+(W().isian?W().isian.length*W().p.isian:0)+(W().uraian?W().uraian.length*W().p.uraian:0);
 $('#kt').addEventListener('input',()=>{$('#kt').dataset.dirty=1});
@@ -1208,11 +1211,21 @@ async function gem(parts){const w=W();if(!w.apiKey)throw new Error('Isi API key 
 const imgPart=c=>({inline_data:{mime_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}});
 function fitCanvas(src,sx,sy,sw,sh,max=1600){const k=Math.min(1,max/Math.max(sw,sh)),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);return c}
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),5000)};im.onerror=()=>rej();im.src=u})}
-function setWImg(c){wImg=c;const t=$('#wThumb');t.hidden=!c;if(c){t.width=Math.min(360,c.width);t.height=Math.round(t.width*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height)}$('#bWread').disabled=!c;$('#bWgrade').disabled=!wImg&&!wFilled()}
+function setWImg(c,manual){wImg=c;if(!c){wImgFor=null;wManual=false}else if(manual)wManual=true;const t=$('#wThumb');t.hidden=!c;if(c){t.width=Math.min(360,c.width);t.height=Math.round(t.width*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height)}$('#bWread').disabled=!c;$('#bWgrade').disabled=!wImg&&!wFilled()}
 $('#bWgal').onclick=()=>$('#fileW').click();$('#bWcam').onclick=()=>$('#fileWc').click();
-['#fileW','#fileWc'].forEach(id=>$(id).onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const im=await loadImg(f);setWImg(fitCanvas(im,0,0,im.naturalWidth,im.naturalHeight))}catch(_){toast('Gambar tidak bisa dibuka.')}});
-$('#bWfrom').onclick=()=>{if(!photo)return toast('Belum ada foto di tab Hasil. Jepret dulu, atau pakai Galeri.');
-  const y0=Math.min(90,Math.max(0,+$('#wCut').value||0))/100;setWImg(fitCanvas(photo.el,0,Math.round(photo.h*y0),photo.w,photo.h-Math.round(photo.h*y0)))};
+['#fileW','#fileWc'].forEach(id=>$(id).onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const im=await loadImg(f);setWImg(fitCanvas(im,0,0,im.naturalWidth,im.naturalHeight),true)}catch(_){toast('Gambar tidak bisa dibuka.')}});
+/* potong otomatis: mulai tepat di bawah tabel PG yang terdeteksi (tanpa foto ulang) */
+function autoCrop(){if(!photo)return false;let y0=null;
+  try{if(lay&&lay.tabs){const S=Math.min(1,1200/Math.max(photo.w,photo.h))>=1?1:1200/Math.max(photo.w,photo.h);let mb=0;
+    lay.tabs.forEach(tb=>{const m=quadMap(tb.q);[[0,1],[1,1]].forEach(([u,w])=>{mb=Math.max(mb,m(u,w)[1])})});
+    const sc=1200/Math.max(photo.w,photo.h);y0=mb/sc/photo.h+.012}}catch(_){y0=null}
+  if(y0==null||!(y0>.05&&y0<.92))y0=Math.min(90,Math.max(0,+$('#wCut').value||45))/100;
+  const sy=Math.round(photo.h*y0);setWImg(fitCanvas(photo.el,0,sy,photo.w,photo.h-sy));wImgFor=photo;wManual=false;return true}
+function autoWritten(){if(!photo||!det||wImgFor===photo||wManual)return;
+  if(!autoCrop())return;
+  if(W().auto&&W().apiKey&&hasW()&&!wFilled())setTimeout(()=>$('#bWread').click(),150)}
+$('#bWfrom').onclick=()=>{if(!photo)return toast('Belum ada foto di tab Hasil. Jepret dulu, atau pakai Galeri.');autoCrop();toast('Foto dipotong dari bawah tabel PG.')};
+$('#wAuto').onchange=()=>{W().auto=$('#wAuto').checked;save()};
 $('#bWread').onclick=async function(){if(!wImg)return;const w=W(),b=this;aiBusyBtn(b,true,1);
   try{const nj=w.jodoh?w.jodoh.items.length:0,ni=w.isian?w.isian.length:0,nu=w.uraian?w.uraian.length:0;
     const j=await gem([{text:`Gambar ini adalah bagian tulisan tangan lembar jawaban siswa SD (bahasa Inggris): menjodohkan (${nj} nomor), isian singkat (${ni} nomor), uraian (${nu} nomor). Salin PERSIS apa yang ditulis siswa, termasuk salah eja, huruf besar/kecil, dan tanda baca. JANGAN memperbaiki atau menilai. Nomor tanpa jawaban diisi "". Abaikan skor berwarna dan coretan guru. Jika sebuah kata tidak terbaca, tulis yang paling mendekati. Balas JSON: {"jodoh":[${nj} teks],"isian":[${ni} teks],"uraian":[${nu} teks, kalimat dipisah baris baru]}.`},imgPart(wImg)]);
@@ -1234,10 +1247,18 @@ $('#fileK').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
   catch(e){toast(e.message)}finally{aiBusyBtn(b,false)}};
 
 /* ---------- tab ---------- */
-function tab(id){$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));['t1','t2','t3','t4','t5','t6'].forEach(t=>$('#'+t).hidden=t!==id);if(id==='t6')renderWA();if(id==='t3')renderWK();if(id==='t4'){renderSel();renderHist()}if(id==='t5'){renderSel();renderAn()}}
+let curT='t1',popping=false,photoPushed=false;
+function tab(id){if(id!==curT&&!popping){try{history.pushState({t:id},'')}catch(_){}}curT=id;$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));['t1','t2','t3','t4','t5','t6'].forEach(t=>$('#'+t).hidden=t!==id);if(id==='t6'){autoWritten();renderWA()}if(id==='t3')renderWK();if(id==='t4'){renderSel();renderHist()}if(id==='t5'){renderSel();renderAn()}}
 $$('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
 sync();renderKey();renderWK();renderWA();renderSel();renderHist();renderAn();renderRes();ui();
+/* tombol Kembali HP: tutup jendela / kembali dari foto / pindah tab; keluar hanya dari layar awal */
+try{history.replaceState({t:'t1'},'')}catch(_){}
+addEventListener('popstate',e=>{
+  if(!$('#rsM').hidden){rsClose();return}
+  if(mode==='photo'){det=null;lay=null;info=null;photo=null;mode=stream?'live':'none';photoPushed=false;cx.clearRect(0,0,cv.width,cv.height);renderRes();return}
+  const s=e.state||{};if(s.p||s.m)return;
+  popping=true;try{tab(s.t||'t1')}finally{popping=false}});
 /* PWA: pemasangan + offline (aktif hanya di http(s)/localhost) */
 let instEv=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#bInst').hidden=false});
